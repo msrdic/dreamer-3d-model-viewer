@@ -3,7 +3,7 @@
 # the session's active window, so it fits a pinned side pane.
 schema_version = 2
 id = "msrdic.3d-model-viewer"
-version = "0.1.4"
+version = "0.1.5"
 title = "3D Model Viewer"
 # tmux.topology and terminal.list: which pane you work in, and its folder.
 capabilities = ["process", "tmux.topology", "terminal.list"]

@@ -40,6 +40,19 @@ dream app install https://github.com/msrdic/dreamer-3d-model-viewer --app 3d-mod
 
 From a checkout: `dream app install 3d-model-viewer`.
 
+### Open it when you want it
+
+`show_if_models.py --open`, installed with the app, opens the viewer beside
+the pane you are in, as wide as a side pane. As a command of your own, in
+`~/.zshrc`:
+
+```zsh
+alias models='python3 ~/.config/dreamer/apps/msrdic.3d-model-viewer/show_if_models.py --open'
+```
+
+Close it with Ctrl-C in its list, or "Kill pane" in the palette.
+`dream app list` shows the apps installed.
+
 ### Only where there are models
 
 `show_if_models.py`, installed with the app, opens the viewer beside a pane
