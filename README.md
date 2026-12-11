@@ -9,6 +9,8 @@ Each folder with an `app.toml` is one app.
 
 ## Models
 
+<img src="docs/models-sidebar.png" width="300" align="right" alt="The Models side pane: a list of a project's STL files, and the chosen one, a board stand, in 3D with its size in mm, its triangle count and its OpenSCAD source">
+
 A side pane for projects where an agent makes 3D models. It follows the pane
 you work in (the active pane of the session's active window), finds the
 `.stl`, `.3mf` and `.obj` files of that pane's project, and shows the one you
