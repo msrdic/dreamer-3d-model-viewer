@@ -1,9 +1,9 @@
 # 3D Model Viewer: the 3D models (.stl, .3mf, .obj) of the project you work in, listed
 # beside you, with the one you choose in 3D. It follows the active pane of
-# the session's active window, so it fits a pinned side pane.
+# the session's active window: open it beside that pane (see the README).
 schema_version = 2
 id = "msrdic.3d-model-viewer"
-version = "0.1.5"
+version = "0.1.6"
 title = "3D Model Viewer"
 # tmux.topology and terminal.list: which pane you work in, and its folder.
 capabilities = ["process", "tmux.topology", "terminal.list"]
