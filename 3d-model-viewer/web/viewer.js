@@ -80,9 +80,16 @@ function resize() {
 }
 new ResizeObserver(resize).observe(stage);
 
+// Room around the model, for the name box above it and the buttons below.
+const MARGIN = 1.25;
+
 function fit() {
-  const radius = Math.max(size.length() / 2, 1);
-  const dist = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
+  // The model's bounding sphere, whole in the narrower of the two angles: a
+  // side pane is taller than wide, so there it is the horizontal one.
+  const radius = Math.max(size.length() / 2, 1) * MARGIN;
+  const vHalf = THREE.MathUtils.degToRad(camera.fov / 2);
+  const hHalf = Math.atan(Math.tan(vHalf) * camera.aspect);
+  const dist = radius / Math.sin(Math.min(vHalf, hHalf));
   camera.near = dist / 100;
   camera.far = dist * 100;
   camera.updateProjectionMatrix();
