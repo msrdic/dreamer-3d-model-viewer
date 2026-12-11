@@ -12,6 +12,7 @@ import hashlib
 import http.server
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -256,6 +257,35 @@ def move(step=None, index=None):
         return changed
 
 
+# ---- Dark or light: as Dreamer's window, not the system ------------------------------
+
+def dreamer_scheme():
+    """Whether Dreamer's theme in force is dark or light, from `dream themes`
+    (the line marked `*`). Dreamer draws its window from the terminal theme,
+    which can be dark while the system is light; a page is told the system's.
+    None when it cannot be told: the page then follows the system."""
+    dream = shutil.which("dream") or os.path.expanduser("~/.local/bin/dream")
+    try:
+        out = subprocess.run([dream, "themes"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[0] == "*" and parts[2] in ("dark", "light"):
+            return {"theme": parts[1], "scheme": parts[2]}
+    return None
+
+
+scheme = {"value": None, "at": 0.0}
+
+
+def current_scheme():
+    # Asked again at most every 10 s: a theme changes rarely.
+    if time.time() - scheme["at"] > 10:
+        scheme["value"], scheme["at"] = dreamer_scheme(), time.time()
+    return scheme["value"]
+
+
 # ---- The view -----------------------------------------------------------------------
 
 def tree():
@@ -390,6 +420,8 @@ class Page(http.server.BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         if url.path == "/health":
             return self.reply(200, json.dumps({"app": APP_ID}).encode(), "application/json")
+        if url.path == "/scheme":
+            return self.reply(200, json.dumps(current_scheme()).encode(), "application/json")
         if url.path == "/model":
             return self.model(urllib.parse.parse_qs(url.query).get("path", [""])[0])
         rel = "index.html" if url.path in ("", "/") else url.path.lstrip("/")

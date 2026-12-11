@@ -1,4 +1,6 @@
-/* Follows the light or dark scheme; no theme of its own (Dreamer's app-design.md). */
+/* Dark or light as Dreamer's window: model_viewer.py tells the page
+   (data-scheme on <html>); without that, the system's setting. No theme of
+   its own (Dreamer's app-design.md). */
 :root {
   --bg: #f6f6f4;
   --fg: #1d1d1f;
@@ -7,7 +9,7 @@
   --border: rgba(0, 0, 0, 0.12);
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-scheme="light"]) {
     --bg: #16171b;
     --fg: #e8e8ea;
     --muted: #a3a3aa;
@@ -15,6 +17,15 @@
     --border: rgba(255, 255, 255, 0.12);
   }
 }
+:root[data-scheme="dark"] {
+  --bg: #16171b;
+  --fg: #e8e8ea;
+  --muted: #a3a3aa;
+  --panel: rgba(30, 31, 36, 0.82);
+  --border: rgba(255, 255, 255, 0.12);
+}
+:root[data-scheme="dark"] { color-scheme: dark; }
+:root[data-scheme="light"] { color-scheme: light; }
 html, body {
   margin: 0;
   height: 100%;

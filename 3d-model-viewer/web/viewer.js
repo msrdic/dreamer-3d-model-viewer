@@ -39,13 +39,36 @@ let model = null;
 let grid = null;
 let size = new THREE.Vector3();
 
+// Dark or light as Dreamer's window (model_viewer.py asks `dream themes`),
+// else as the system.
+const isDark = () => {
+  const s = document.documentElement.dataset.scheme;
+  return s ? s === "dark" : dark.matches;
+};
+
 function colors() {
   const bg = getComputedStyle(document.body).getPropertyValue("--bg").trim();
   scene.background = new THREE.Color(bg);
-  material.color.set(dark.matches ? 0x7aa2f7 : 0x3b6fd8);
-  if (grid) grid.material.opacity = dark.matches ? 0.25 : 0.35;
+  material.color.set(isDark() ? 0x7aa2f7 : 0x3b6fd8);
+  if (grid) grid.material.opacity = isDark() ? 0.25 : 0.35;
 }
 dark.addEventListener("change", colors);
+
+async function followScheme() {
+  try {
+    const r = await fetch("/scheme", { cache: "no-store" });
+    const s = r.ok ? await r.json() : null;
+    const want = s && (s.scheme === "dark" || s.scheme === "light") ? s.scheme : "";
+    if ((document.documentElement.dataset.scheme || "") !== want) {
+      if (want) document.documentElement.dataset.scheme = want;
+      else delete document.documentElement.dataset.scheme;
+      colors();
+    }
+  } catch {
+    // The program is gone or restarting: keep what is shown.
+  }
+}
+setInterval(followScheme, 5000);
 
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
@@ -122,6 +145,7 @@ function place(object) {
 const mm = (n) => (n >= 100 ? n.toFixed(0) : n >= 10 ? n.toFixed(1) : n.toFixed(2));
 
 async function load() {
+  await followScheme();
   colors();
   resize();
   if (!path) {
