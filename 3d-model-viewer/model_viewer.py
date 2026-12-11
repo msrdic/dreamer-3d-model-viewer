@@ -131,9 +131,14 @@ def path_of(cwd_url):
     return urllib.parse.unquote(urllib.parse.urlparse(cwd_url).path) if cwd_url else ""
 
 
-def working_pane():
-    """The pane you work in: the active pane of the session's active window,
-    unless that pane is an app (this one, say), which says nothing."""
+KEEP = "keep"  # the pane you work in is an app (this one, clicked): keep the project
+
+
+def working_pane(have_project):
+    """The pane you work in: the active pane of the session's active window.
+    When that pane is an app (this one, after a click in it), KEEP: the
+    project shown stays. Only with no project yet, the pane that wrote last
+    (this app opened in a window of its own)."""
     topo = call("tmux.topology")
     terms = {t["pane"]: t for t in call("terminal.list").get("terminals") or []}
     windows = {w["id"]: w for w in topo.get("windows") or []}
@@ -145,9 +150,17 @@ def working_pane():
         t = terms.get(w.get("active_pane")) if w else None
         if usable(t):
             return t
-    # This app in a window of its own: the pane that wrote last.
+        if have_project:
+            return KEEP
     others = [t for t in terms.values() if usable(t)]
     return min(others, key=lambda t: t.get("quiet_ms") or 0) if others else None
+
+
+def too_wide(folder):
+    """Your home folder, or one above it: not a project, and a walk of it
+    finds models from anywhere (Downloads, ...)."""
+    real = os.path.realpath(folder)
+    return real == HOME or HOME.startswith(real.rstrip(os.sep) + os.sep) or real == os.sep
 
 
 # ---- State -----------------------------------------------------------------------
@@ -186,8 +199,10 @@ def middle(text, most=26):
 def refresh():
     """Look at the pane you work in; rescan its project. Returns whether
     anything shown changed."""
+    with state_lock:
+        have_project = state["root"] is not None
     try:
-        pane = working_pane()
+        pane = working_pane(have_project)
     except RuntimeError as e:
         with state_lock:
             changed = state["note"] != str(e)
@@ -195,7 +210,8 @@ def refresh():
         return changed
     with state_lock:
         root, sample = state["root"], state["sample"]
-    if pane:
+    wide = None  # a folder too wide to be a project
+    if pane and pane is not KEEP:
         folder = path_of(pane["cwd"])
         sample = False
         if not os.path.isdir(folder) and os.path.isdir(os.path.join(HERE, folder.lstrip("/"))):
@@ -203,10 +219,18 @@ def refresh():
             folder, sample = os.path.join(HERE, folder.lstrip("/")), True
         if os.path.isdir(folder):
             root, in_git = project_of(folder, use_git=not sample)
+            if not in_git and too_wide(root):
+                root, wide = None, folder
         else:
             root, in_git = None, False
     else:
         in_git = bool(root and not sample and git(root, "rev-parse", "--show-toplevel"))
+    if wide:
+        note = "Your home folder is not a project. Click a pane in a project's folder."
+        with state_lock:
+            changed = state["root"] is not None or state["note"] != note
+            state.update(root=None, models=[], selected=None, note=note, scanned_at=time.time())
+        return bool(changed)
     if not root:
         with state_lock:
             changed = state["root"] is not None or state["note"]
