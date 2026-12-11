@@ -1,15 +1,15 @@
-# dreamer-models
+# dreamer-3d-model-viewer
 
 Apps for the [Dreamer](https://github.com/probablyrobot/dreamer) terminal.
 Each folder with an `app.toml` is one app.
 
 | Folder | App | What it is |
 | --- | --- | --- |
-| `models/` | `msrdic.models` | The 3D models of the project you work in, beside you, with the one you choose in 3D |
+| `3d-model-viewer/` | `msrdic.3d-model-viewer` | The 3D models of the project you work in, beside you, with the one you choose in 3D |
 
-## Models
+## 3D Model Viewer
 
-<img src="docs/models-sidebar.png" width="300" align="right" alt="The Models side pane: a list of a project's STL files, and the chosen one, a board stand, in 3D with its size in mm, its triangle count and its OpenSCAD source">
+<img src="docs/3d-model-viewer.png" width="300" align="right" alt="The 3D Model Viewer side pane: a list of a project's STL files, and the chosen one, a board stand, in 3D with its size in mm, its triangle count and its OpenSCAD source">
 
 A side pane for projects where an agent makes 3D models. It follows the pane
 you work in (the active pane of the session's active window), finds the
@@ -32,30 +32,30 @@ an OpenSCAD source beside it (`stand.scad` for `stand.stl`) says so.
 With Dreamer 0.20 or later:
 
 ```sh
-dream app install https://github.com/msrdic/dreamer-models --app models
+dream app install https://github.com/msrdic/dreamer-3d-model-viewer --app 3d-model-viewer
 ```
 
-From a checkout: `dream app install models`.
+From a checkout: `dream app install 3d-model-viewer`.
 
 To keep it at the side of every window, pin it in `dreamer.yaml`:
 
 ```yaml
 pinned:
-  - app: msrdic.models
+  - app: msrdic.3d-model-viewer
     side: right
     size: 50          # columns
     existing: true    # also the windows already open
 ```
 
-Or open it beside a pane: `dream app launch msrdic.models --beside %3`.
+Or open it beside a pane: `dream app launch msrdic.3d-model-viewer --beside %3`.
 
 ### What it may do
 
-`dream app check models` prints the grant: `tmux.topology` and
+`dream app check 3d-model-viewer` prints the grant: `tmux.topology` and
 `terminal.list` on every pane, to know which pane you work in and its folder.
-It runs `python3 models.py` (the standard library only) and `git`.
+It runs `python3 model_viewer.py` (the standard library only) and `git`.
 
-The 3D view is a page, `web/index.html`, that `models.py` serves on
+The 3D view is a page, `web/index.html`, that `model_viewer.py` serves on
 `http://127.0.0.1:47630`, together with the model files: a page inside an app
 cannot read your files itself. The server answers only requests addressed to
 `127.0.0.1:47630`, and only for `.stl`, `.3mf` and `.obj` files in your home
@@ -65,15 +65,15 @@ server: its pages are the same.
 ## Work on it
 
 ```sh
-dream app check models          # validate it, and read the design advice
-dream app test models           # replay fixtures/events.jsonl against fixtures/expect
-dream app preview models --text --size 50x30
-dream app install models        # raise `version` in app.toml first
+dream app check 3d-model-viewer # validate it, and read the design advice
+dream app test 3d-model-viewer  # replay fixtures/events.jsonl against fixtures/expect
+dream app preview 3d-model-viewer --text --size 50x30
+dream app install 3d-model-viewer # raise `version` in app.toml first
 ```
 
 The tests use `fixtures/sample/`, a small project inside the package (a cube
 with its `.scad` source, and a bracket), named by `fixtures/calls.json`. After
-a deliberate change to what the list shows, `dream app test models --update`
+a deliberate change to what the list shows, `dream app test 3d-model-viewer --update`
 records the screens again: read what it wrote before you commit it.
 
 Raise `version` in `app.toml` with every change you commit: a version names
@@ -82,8 +82,8 @@ version did not move.
 
 ## Third-party code
 
-`models/web/vendor/three/` is [three.js](https://threejs.org) 0.187.0
+`3d-model-viewer/web/vendor/three/` is [three.js](https://threejs.org) 0.187.0
 (`three.module.js`, `three.core.js`, and the STL, OBJ and 3MF loaders, the
 orbit controls, fflate and BufferGeometryUtils from its addons), unchanged,
 from the npm package checked against its published sha512. It keeps its MIT
-license: [LICENSE](models/web/vendor/three/LICENSE).
+license: [LICENSE](3d-model-viewer/web/vendor/three/LICENSE).

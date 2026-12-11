@@ -1,19 +1,19 @@
-# Models: the 3D models (.stl, .3mf, .obj) of the project you work in, listed
+# 3D Model Viewer: the 3D models (.stl, .3mf, .obj) of the project you work in, listed
 # beside you, with the one you choose in 3D. It follows the active pane of
 # the session's active window, so it fits a pinned side pane.
 schema_version = 2
-id = "msrdic.models"
-version = "0.1.1"
-title = "Models"
+id = "msrdic.3d-model-viewer"
+version = "0.1.0"
+title = "3D Model Viewer"
 # tmux.topology and terminal.list: which pane you work in, and its folder.
 capabilities = ["process", "tmux.topology", "terminal.list"]
 # The pane you work in is another pane than this one.
 all_panes = true
 
 [process]
-command = ["python3", "models.py"]
+command = ["python3", "model_viewer.py"]
 
-# The 3D view: web/index.html, which models.py serves on the loopback address
+# The 3D view: web/index.html, which model_viewer.py serves on the loopback address
 # with the model files.
 [web]
 url = "http://127.0.0.1:47630"

@@ -1,4 +1,4 @@
-"""Models: the 3D models of the project you are working in, and one of them in 3D.
+"""3D Model Viewer: the 3D models of the project you are working in, and one of them in 3D.
 
 A Dreamer process app (docs/app-protocol.md in Dreamer). It follows the pane
 you work in (the active pane of the session's active window), finds the
@@ -19,7 +19,7 @@ import time
 import urllib.parse
 import urllib.request
 
-APP_ID = "msrdic.models"
+APP_ID = "msrdic.3d-model-viewer"
 PORT = 47630
 ORIGIN = "http://127.0.0.1:%d" % PORT
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -297,7 +297,7 @@ def tree():
         else:
             children.append(table)
     status = "↑↓ Choose · r Rescan" if models else "r Rescan"
-    return {"title": "Models", "status": status, "focus": "models" if models else None,
+    return {"title": "3D Model Viewer", "status": status, "focus": "models" if models else None,
             "root": {"key": "main", "type": "column", "children": children}}
 
 
@@ -479,7 +479,7 @@ def main():
     hello = json.loads(sys.stdin.readline() or "{}")
     if hello.get("type") != "hello":
         sys.exit("expected hello first")
-    send({"type": "hello", "protocol": 1, "name": "models"})
+    send({"type": "hello", "protocol": 1, "name": "3d-model-viewer"})
     inbox = queue.Queue()
     threading.Thread(target=reader, args=(inbox,), daemon=True).start()
     wake = threading.Event()
