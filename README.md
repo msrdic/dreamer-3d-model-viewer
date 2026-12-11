@@ -40,7 +40,43 @@ dream app install https://github.com/msrdic/dreamer-3d-model-viewer --app 3d-mod
 
 From a checkout: `dream app install 3d-model-viewer`.
 
-To keep it at the side of every window, pin it in `dreamer.yaml`:
+### Only where there are models
+
+`show_if_models.py`, installed with the app, opens the viewer beside a pane
+when the pane's project has models and its window shows no viewer yet. Run it
+from hooks that run as you, and the viewer turns up by itself, nowhere else:
+
+- **Claude Code**: at the start of a session and the end of each turn, so it
+  appears when Claude exports a model. In each profile's `settings.json`
+  (`~/.claude`, or the `CLAUDE_CONFIG_DIR` of each profile), under `hooks`:
+
+  ```json
+  "SessionStart": [{ "hooks": [{ "type": "command", "timeout": 5,
+    "command": "(python3 \"$HOME/.config/dreamer/apps/msrdic.3d-model-viewer/show_if_models.py\" >/dev/null 2>&1 &)" }] }],
+  "Stop": [{ "hooks": [{ "type": "command", "timeout": 5,
+    "command": "(python3 \"$HOME/.config/dreamer/apps/msrdic.3d-model-viewer/show_if_models.py\" >/dev/null 2>&1 &)" }] }]
+  ```
+
+  (Add the two entries to lists already there, rather than replacing them.)
+
+- **zsh**: when you `cd` into a project. In `~/.zshrc`:
+
+  ```zsh
+  # 3D Model Viewer: beside this pane when the project has models.
+  _dreamer_models() {
+    [[ -n $TMUX_PANE ]] && (python3 ~/.config/dreamer/apps/msrdic.3d-model-viewer/show_if_models.py >/dev/null 2>&1 &)
+  }
+  autoload -Uz add-zsh-hook && add-zsh-hook chpwd _dreamer_models
+  ```
+
+Both run it in the background: they never wait for it. Outside Dreamer
+(`$TMUX_PANE` unset) it does nothing. Closing the viewer is remembered for
+that window and project: it comes back only when a newer model appears.
+`python3 show_if_models.py --verbose` says what it decided and why.
+
+### Always
+
+To keep it at the side of every window instead, pin it in `dreamer.yaml`:
 
 ```yaml
 pinned:
