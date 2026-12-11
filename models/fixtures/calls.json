@@ -1,0 +1,13 @@
+{
+  "tmux.topology": {
+    "sessions": [{ "id": 0, "name": "work", "active_window": 1, "holding": false }],
+    "windows": [{ "id": 1, "name": "shell", "panes": [1, 2], "active_pane": 1 }],
+    "panes": [{ "id": 1, "window": 1, "active": true }, { "id": 2, "window": 1, "active": false }]
+  },
+  "terminal.list": {
+    "terminals": [
+      { "pane": 1, "window": 1, "command": "zsh", "cwd": "file://test/fixtures/sample" },
+      { "pane": 2, "window": 1, "command": "dreamer-termapp", "cwd": "file://test/fixtures/sample" }
+    ]
+  }
+}

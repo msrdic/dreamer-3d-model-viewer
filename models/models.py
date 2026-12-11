@@ -1,0 +1,511 @@
+"""Models: the 3D models of the project you are working in, and one of them in 3D.
+
+A Dreamer process app (docs/app-protocol.md in Dreamer). It follows the pane
+you work in (the active pane of the session's active window), finds the
+.stl, .3mf and .obj files of that pane's project, and lists them in a native
+table. The selected model is drawn by web/index.html, which this program
+serves on the loopback address with the model files. Python's standard
+library only.
+"""
+
+import hashlib
+import http.server
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+
+APP_ID = "msrdic.models"
+PORT = 47630
+ORIGIN = "http://127.0.0.1:%d" % PORT
+HERE = os.path.dirname(os.path.abspath(__file__))
+WEB = os.path.join(HERE, "web")
+EXTENSIONS = (".stl", ".3mf", ".obj")
+FOLLOW_S = 2  # how often to look at the pane you work in, and its models
+WALK_DEPTH = 5  # outside git: how deep to look
+WALK_LIMIT = 20000  # outside git: files looked at, at most
+SKIP_DIRS = {"node_modules", "__pycache__", "target", "dist", "build", "venv", ".venv"}
+
+# ---- Talking to the host (Dreamer) ----------------------------------------------
+
+out_lock = threading.Lock()
+calls = {}
+call_ids = [0]
+
+
+def send(message):
+    with out_lock:
+        sys.stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+
+
+def call(method, params=None):
+    """One API method's result; raises when it is refused or unanswered."""
+    with out_lock:
+        call_ids[0] += 1
+        n = call_ids[0]
+    waiting = calls[n] = [threading.Event(), None]
+    send({"type": "call", "id": n, "method": method, "params": params or {}})
+    answered = waiting[0].wait(5)
+    calls.pop(n, None)
+    answer = waiting[1] or {}
+    if not answered:
+        raise RuntimeError("Dreamer did not answer %s" % method)
+    if answer.get("error"):
+        raise RuntimeError(answer["error"].get("message") or "%s was refused" % method)
+    return answer.get("result") or {}
+
+
+# ---- Finding the project and its models -----------------------------------------
+
+def git(cwd, *args):
+    try:
+        r = subprocess.run(["git", "-C", cwd, *args], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+
+
+def project_of(folder, use_git=True):
+    """The repo a folder is in, else the folder itself."""
+    if use_git:
+        top = (git(folder, "rev-parse", "--show-toplevel") or "").strip()
+        if top:
+            return top, True
+    return folder, False
+
+
+def walk(root):
+    """Files under a folder that is not a repo, nearest first, so a parent
+    of many projects still finds the models near the top."""
+    seen = 0
+    level = [root]
+    for _ in range(WALK_DEPTH + 1):
+        below = []
+        for d in level:
+            try:
+                entries = sorted(os.scandir(d), key=lambda e: e.name)
+            except OSError:
+                continue
+            for e in entries:
+                if e.is_dir(follow_symlinks=False):
+                    if not e.name.startswith(".") and e.name not in SKIP_DIRS:
+                        below.append(e.path)
+                elif e.name.lower().endswith(EXTENSIONS):
+                    yield os.path.relpath(e.path, root)
+                seen += 1
+                if seen > WALK_LIMIT:
+                    return
+        level = below
+
+
+def scan(root, in_git):
+    """Every model in the project, by path, with its size, time and source."""
+    if in_git:
+        out = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard") or ""
+        paths = [p for p in out.split("\0") if p]
+    else:
+        paths = list(walk(root))
+    models = []
+    for rel in sorted(set(paths)):
+        if not rel.lower().endswith(EXTENSIONS):
+            continue
+        full = os.path.join(root, rel)
+        try:
+            st = os.stat(full)
+        except OSError:
+            continue  # listed by git, but deleted
+        source = os.path.splitext(rel)[0] + ".scad"
+        models.append({"rel": rel, "path": full, "size": st.st_size, "mtime": st.st_mtime,
+                       "source": source if os.path.exists(os.path.join(root, source)) else None})
+    return models
+
+
+def path_of(cwd_url):
+    # Panes report their folder as file://HOST/path.
+    return urllib.parse.unquote(urllib.parse.urlparse(cwd_url).path) if cwd_url else ""
+
+
+def working_pane():
+    """The pane you work in: the active pane of the session's active window,
+    unless that pane is an app (this one, say), which says nothing."""
+    topo = call("tmux.topology")
+    terms = {t["pane"]: t for t in call("terminal.list").get("terminals") or []}
+    windows = {w["id"]: w for w in topo.get("windows") or []}
+    usable = lambda t: t and t.get("command") != "dreamer-termapp" and t.get("cwd") and not t.get("dead")
+    for s in topo.get("sessions") or []:
+        if s.get("holding"):
+            continue
+        w = windows.get(s.get("active_window"))
+        t = terms.get(w.get("active_pane")) if w else None
+        if usable(t):
+            return t
+    # This app in a window of its own: the pane that wrote last.
+    others = [t for t in terms.values() if usable(t)]
+    return min(others, key=lambda t: t.get("quiet_ms") or 0) if others else None
+
+
+# ---- State -----------------------------------------------------------------------
+
+state = {
+    "root": None,  # the project's folder
+    "sample": False,  # the project is this package's sample (tests, previews)
+    "models": [],
+    "selected": None,  # a model's rel path: survives rescans
+    "note": None,  # what went wrong, in words to act on
+    "scanned_at": 0.0,
+    "server": None,  # why the page cannot be served, or None
+}
+state_lock = threading.Lock()
+
+
+def key_of(rel):
+    return "m" + hashlib.sha1(rel.encode()).hexdigest()[:12]
+
+
+def human_size(n):
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return ("%d %s" % (n, unit)) if unit == "B" else ("%.1f %s" % (n, unit) if n < 10 else "%d %s" % (n, unit))
+        n /= 1024.0
+
+
+def middle(text, most=26):
+    """Cut a long path in the middle, keeping both ends (app-design.md)."""
+    if len(text) <= most:
+        return text
+    head = (most - 1) // 3
+    return text[:head] + "…" + text[-(most - 1 - head):]
+
+
+def refresh():
+    """Look at the pane you work in; rescan its project. Returns whether
+    anything shown changed."""
+    try:
+        pane = working_pane()
+    except RuntimeError as e:
+        with state_lock:
+            changed = state["note"] != str(e)
+            state["note"] = "%s. The list shows the last project found." % e if state["root"] else str(e)
+        return changed
+    with state_lock:
+        root, sample = state["root"], state["sample"]
+    if pane:
+        folder = path_of(pane["cwd"])
+        sample = False
+        if not os.path.isdir(folder) and os.path.isdir(os.path.join(HERE, folder.lstrip("/"))):
+            # Tests and previews: the fixtures name the sample project in this package.
+            folder, sample = os.path.join(HERE, folder.lstrip("/")), True
+        if os.path.isdir(folder):
+            root, in_git = project_of(folder, use_git=not sample)
+        else:
+            root, in_git = None, False
+    else:
+        in_git = bool(root and not sample and git(root, "rev-parse", "--show-toplevel"))
+    if not root:
+        with state_lock:
+            changed = state["root"] is not None or state["note"]
+            state.update(root=None, models=[], selected=None, note=None)
+        return bool(changed)
+    models = scan(root, in_git)
+    with state_lock:
+        moved = root != state["root"]
+        old = {m["rel"]: m["mtime"] for m in state["models"]}
+        new = {m["rel"]: m["mtime"] for m in models}
+        selected = None if moved else state["selected"]
+        if selected not in new:
+            selected = None
+        if moved or selected is None:
+            # A new project: show its newest model (in a test, the first).
+            if models:
+                pick = models[0] if sample else max(models, key=lambda m: (m["mtime"], m["rel"]))
+                selected = pick["rel"]
+        else:
+            # A model Claude (or you) just wrote or exported again: show it.
+            fresh = [m for m in models if new[m["rel"]] != old.get(m["rel"]) and m["rel"] in old or m["rel"] not in old]
+            if fresh:
+                selected = max(fresh, key=lambda m: m["mtime"])["rel"]
+        changed = moved or old != new or selected != state["selected"] or state["note"]
+        state.update(root=root, models=models, selected=selected, note=None, sample=sample,
+                     scanned_at=time.time())
+    return bool(changed)
+
+
+def move(step=None, index=None):
+    with state_lock:
+        models = state["models"]
+        if not models:
+            return False
+        rels = [m["rel"] for m in models]
+        at = rels.index(state["selected"]) if state["selected"] in rels else 0
+        if index is not None:
+            at = index
+        elif step == "home":
+            at = 0
+        elif step == "end":
+            at = len(rels) - 1
+        else:
+            at += step
+        at = max(0, min(len(rels) - 1, at))
+        changed = rels[at] != state["selected"]
+        state["selected"] = rels[at]
+        return changed
+
+
+# ---- The view -----------------------------------------------------------------------
+
+def tree():
+    with state_lock:
+        s = dict(state)
+    root, models = s["root"], s["models"]
+    name = os.path.basename(root.rstrip("/")) if root else None
+    if s["server"]:
+        headline = s["server"]
+    elif s["note"]:
+        headline = s["note"]
+    elif root is None:
+        headline = "Looking for the pane you work in…" if s["scanned_at"] == 0 else \
+            "No project here. Click a shell or an agent in a project folder."
+    elif not models:
+        headline = "No models in %s. Export an .stl, .3mf or .obj file there and it shows here." % name
+    else:
+        headline = "%s · %d model%s" % (name, len(models), "" if len(models) == 1 else "s")
+    children = [{"key": "where", "type": "text", "text": headline}]
+    if models:
+        sel = next((m for m in models if m["rel"] == s["selected"]), None)
+        # One column: in a narrow side pane the path gets the whole width.
+        rows = [{"key": key_of(m["rel"]), "type": "item",
+                 "cells": ["%s  %s" % (middle(m["rel"]), human_size(m["size"]))]} for m in models]
+        table = {"key": "models", "type": "list", "title": "Models",
+                 "selected": key_of(sel["rel"]) if sel else None, "children": rows}
+        if sel and not s["server"]:
+            # v makes the page load again when the file changes; a test's
+            # screens stay the same without it.
+            q = {"path": short_path(sel["path"])}
+            if sel["source"]:
+                q["source"] = sel["source"]
+            if not s["sample"]:
+                q["v"] = "%d" % sel["mtime"]
+            q = urllib.parse.urlencode(q)
+            view = {"key": "view", "type": "web", "src": "%s/?%s" % (ORIGIN, q)}
+            children.append({"key": "body", "type": "split", "direction": "column", "sizes": [30, 70],
+                             "children": [table, view]})
+        else:
+            children.append(table)
+    status = "↑↓ Choose · r Rescan" if models else "r Rescan"
+    return {"title": "Models", "status": status, "focus": "models" if models else None,
+            "root": {"key": "main", "type": "column", "children": children}}
+
+
+NODE_FIELDS = ("key", "title", "children", "bind")
+
+
+def kind(node):
+    return {k: v for k, v in node.items() if k not in NODE_FIELDS}
+
+
+def diff(old, new, path, ops):
+    """Patch ops from `old` to `new`, two nodes with the same key."""
+    if kind(old) != kind(new) or old.get("title") != new.get("title"):
+        ops.append({"op": "props", "path": path, "title": new.get("title"), "kind": kind(new)})
+    before = {c["key"]: c for c in old.get("children") or []}
+    after = new.get("children") or []
+    keys = [c["key"] for c in after]
+    if keys != [c["key"] for c in old.get("children") or []]:
+        ops.append({"op": "children", "path": path, "keys": keys,
+                    "added": [c for c in after if c["key"] not in before]})
+    for c in after:
+        if c["key"] in before:
+            diff(before[c["key"]], c, path + [c["key"]], ops)
+
+
+shown = [None]  # the tree the host holds
+
+
+def publish(whole=False):
+    new = tree()
+    with out_lock:
+        old = shown[0]
+        shown[0] = new
+    if whole or old is None:
+        send({"type": "view", "tree": new})
+        return
+    ops = []
+    if (old["title"], old["status"], old.get("focus")) != (new["title"], new["status"], new.get("focus")):
+        ops.append({"op": "frame", "title": new["title"], "status": new["status"], "focus": new.get("focus")})
+    if old["root"]["key"] != new["root"]["key"]:
+        ops.append({"op": "root", "node": new["root"]})
+    else:
+        diff(old["root"], new["root"], [new["root"]["key"]], ops)
+    if ops:
+        send({"type": "patch", "ops": ops})
+
+
+# ---- The page and the model files, on the loopback address --------------------------
+
+HOME = os.path.realpath(os.path.expanduser("~"))
+
+
+def short_path(path):
+    """A model's path for the page: inside this app's folder (the samples)
+    `@app/...`, inside your home `~/...`. The same on every machine."""
+    real = os.path.realpath(path)
+    for base, mark in ((os.path.realpath(HERE), "@app"), (HOME, "~")):
+        if real.startswith(base + os.sep):
+            return mark + real[len(base):]
+    return real
+
+
+def full_path(short):
+    for mark, base in (("@app/", os.path.realpath(HERE)), ("~/", HOME)):
+        if short.startswith(mark):
+            return os.path.join(base, short[len(mark):])
+    return short
+
+
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
+
+
+class Page(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass  # stdout is the protocol; stay quiet
+
+    def reply(self, code, body, ctype="text/plain; charset=utf-8"):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        # Only pages asked for by this address: no DNS rebinding.
+        if self.headers.get("Host") != "127.0.0.1:%d" % PORT:
+            return self.reply(403, b"wrong host")
+        url = urllib.parse.urlparse(self.path)
+        if url.path == "/health":
+            return self.reply(200, json.dumps({"app": APP_ID}).encode(), "application/json")
+        if url.path == "/model":
+            return self.model(urllib.parse.parse_qs(url.query).get("path", [""])[0])
+        rel = "index.html" if url.path in ("", "/") else url.path.lstrip("/")
+        full = os.path.realpath(os.path.join(WEB, rel))
+        if not full.startswith(os.path.realpath(WEB) + os.sep) or not os.path.isfile(full):
+            return self.reply(404, b"not found")
+        with open(full, "rb") as f:
+            self.reply(200, f.read(), TYPES.get(os.path.splitext(full)[1], "application/octet-stream"))
+
+    def model(self, path):
+        # Model files in your home folder (or this app's samples), and nothing else.
+        full = os.path.realpath(full_path(path))
+        ok = full.lower().endswith(EXTENSIONS) and (full.startswith(HOME + os.sep) or full.startswith(HERE + os.sep))
+        if not ok or not os.path.isfile(full):
+            return self.reply(404, b"not a model")
+        with open(full, "rb") as f:
+            self.reply(200, f.read(), "application/octet-stream")
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def ours_on_port():
+    try:
+        with urllib.request.urlopen(ORIGIN + "/health", timeout=1) as r:
+            return json.loads(r.read()).get("app") == APP_ID
+    except (OSError, ValueError):
+        return False
+
+
+def serve():
+    """Serve the page. Another copy of this app may serve it already: its
+    pages and files are the same, so that is as good."""
+    while True:
+        try:
+            srv = Server(("127.0.0.1", PORT), Page)
+        except OSError:
+            problem = None if ours_on_port() else \
+                "Port %d is used by another program. Close it to see models in 3D." % PORT
+            with state_lock:
+                changed = state["server"] != problem
+                state["server"] = problem
+            if changed:
+                publish()
+            time.sleep(3)
+            continue
+        with state_lock:
+            changed = state["server"] is not None
+            state["server"] = None
+        if changed:
+            publish()
+        srv.serve_forever()
+
+
+# ---- Main -----------------------------------------------------------------------------
+
+def follower(wake):
+    while True:
+        if refresh():
+            publish()
+        wake.wait(FOLLOW_S)
+        wake.clear()
+
+
+def reader(inbox):
+    """Answers to calls go to whoever waits for them; everything else to main.
+    Reading on a thread of its own lets main wait for an answer."""
+    for line in sys.stdin:
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        if m.get("type") == "result":
+            w = calls.get(m.get("id"))
+            if w:
+                w[1] = m
+                w[0].set()
+        else:
+            inbox.put(m)
+    inbox.put({"type": "quit"})
+
+
+def main():
+    import queue
+    hello = json.loads(sys.stdin.readline() or "{}")
+    if hello.get("type") != "hello":
+        sys.exit("expected hello first")
+    send({"type": "hello", "protocol": 1, "name": "models"})
+    inbox = queue.Queue()
+    threading.Thread(target=reader, args=(inbox,), daemon=True).start()
+    wake = threading.Event()
+    refresh()  # quick; the first view then has the models (and a test its data)
+    publish(whole=True)
+    threading.Thread(target=serve, daemon=True).start()
+    threading.Thread(target=follower, args=(wake,), daemon=True).start()
+    while True:
+        m = inbox.get()
+        t = m.get("type")
+        if t == "quit":
+            break
+        elif t == "resync":
+            publish(whole=True)
+        elif t == "event":
+            e = m.get("event") or {}
+            k, changed = e.get("key"), False
+            if e.get("kind") == "key" and k in ("Up", "Down", "Home", "End", "PageUp", "PageDown"):
+                changed = move({"Up": -1, "Down": 1, "PageUp": -10, "PageDown": 10}.get(k, k.lower()))
+            elif e.get("kind") == "select" and e.get("node", "models") == "models":
+                changed = move(index=e.get("index", 0))
+            elif e.get("kind") == "key" and k == "r":
+                changed = refresh()
+            if changed:
+                publish()
+
+
+if __name__ == "__main__":
+    main()

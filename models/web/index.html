@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Model</title>
+<link rel="stylesheet" href="viewer.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/addons/"
+} }
+</script>
+</head>
+<body>
+<div id="stage" aria-label="The model in 3D"></div>
+<div id="info" role="status">
+  <div id="name"></div>
+  <div id="facts"></div>
+</div>
+<div id="message" role="alert" hidden></div>
+<div id="tools">
+  <button id="fit" type="button" title="Fit the model in view (F)">Fit</button>
+  <button id="wire" type="button" aria-pressed="false" title="Show the triangles (W)">Wireframe</button>
+</div>
+<script type="module" src="viewer.js"></script>
+</body>
+</html>

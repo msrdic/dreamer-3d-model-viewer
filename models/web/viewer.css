@@ -1,0 +1,53 @@
+/* Follows the light or dark scheme; no theme of its own (Dreamer's app-design.md). */
+:root {
+  --bg: #f6f6f4;
+  --fg: #1d1d1f;
+  --muted: #5c5c60;
+  --panel: rgba(255, 255, 255, 0.82);
+  --border: rgba(0, 0, 0, 0.12);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16171b;
+    --fg: #e8e8ea;
+    --muted: #a3a3aa;
+    --panel: rgba(30, 31, 36, 0.82);
+    --border: rgba(255, 255, 255, 0.12);
+  }
+}
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+#stage { position: absolute; inset: 0; }
+#stage canvas { display: block; outline: none; }
+#info, #tools, #message {
+  position: absolute;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  backdrop-filter: blur(6px);
+}
+#info { left: 8px; top: 8px; right: 8px; padding: 6px 8px; pointer-events: none; }
+#info:empty { display: none; }
+#name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+#facts { color: var(--muted); }
+#tools { left: 8px; bottom: 8px; display: flex; gap: 4px; padding: 4px; }
+#tools button {
+  font: inherit;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+#tools button[aria-pressed="true"] { background: var(--border); }
+#message {
+  left: 50%; top: 50%; transform: translate(-50%, -50%);
+  max-width: 80%; padding: 10px 12px; text-align: center;
+}

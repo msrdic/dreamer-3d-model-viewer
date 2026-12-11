@@ -1,0 +1,5 @@
+# The sample project has cube.stl and parts/bracket.stl; the first is chosen.
+# Down chooses the bracket, Up the cube again, a click the bracket.
+{"kind":"key","key":"Down"}
+{"kind":"key","key":"Up"}
+{"kind":"select","node":"models","index":1}
