@@ -1,11 +1,8 @@
 # dreamer-3d-model-viewer
 
-Apps for the [Dreamer](https://github.com/probablyrobot/dreamer) terminal.
-Each folder with an `app.toml` is one app.
-
-| Folder | App | What it is |
-| --- | --- | --- |
-| `3d-model-viewer/` | `msrdic.3d-model-viewer` | The 3D models of the project you work in, beside you, with the one you choose in 3D |
+An app for the [Dreamer](https://github.com/probablyrobot/dreamer) terminal:
+the 3D models of the project you work in, beside you, with the one you choose
+in 3D. The package is `3d-model-viewer/`; its id is `msrdic.3d-model-viewer`.
 
 ## 3D Model Viewer
 
@@ -21,7 +18,10 @@ an OpenSCAD source beside it (`stand.scad` for `stand.stl`) says so.
 
 - **The project** is the git repository of the pane's folder, and git's
   ignore rules apply. Outside git, the folder itself, nearest files first,
-  at most 5 folders deep.
+  at most 5 folders deep. Never your home folder, nor one above it: there the
+  viewer says it is not a project.
+- **While you use the viewer** (click it, turn a model), it keeps the project
+  it shows; it follows the next pane you click.
 - **Keys** in the list: Up and Down choose, `r` looks again at once (it also
   looks every 2 seconds).
 - **In a terminal** (`tmux attach`, SSH) the list works; the 3D view needs the
@@ -48,7 +48,8 @@ Beside the pane you are in:
 dream app launch msrdic.3d-model-viewer --beside $TMUX_PANE
 ```
 
-Or in a tab of its own: `dream app launch msrdic.3d-model-viewer`; it then
+It takes half the pane: drag the divider to make it a narrow side pane. Or in
+a tab of its own: `dream app launch msrdic.3d-model-viewer`; it then
 follows the pane you worked in last. `dream app list` lists the apps
 installed. Close it with Ctrl-C in its list, or "Kill pane (ends its
 program)…" in the palette.
