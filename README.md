@@ -22,6 +22,11 @@ an OpenSCAD source beside it (`stand.scad` for `stand.stl`) says so.
   viewer says it is not a project.
 - **While you use the viewer** (click it, turn a model), it keeps the project
   it shows; it follows the next pane you click.
+- **Folders**: the list is an outline of the project's folders, each with
+  the number of models in it. Right or a click opens a folder, Left closes
+  it (on a model, Left goes to its folder), Enter or Space opens or closes
+  the one chosen. A folder that holds only one folder is shown with it in
+  one row (`src/parts/`). The folders of the model shown are opened for you.
 - **Keys** in the list: Up and Down choose, `r` looks again at once (it also
   looks every 2 seconds).
 - **In a terminal** (`tmux attach`, SSH) the list works; the 3D view needs the
@@ -77,7 +82,7 @@ dream app install 3d-model-viewer # raise `version` in app.toml first
 ```
 
 The tests use `fixtures/sample/`, a small project inside the package (a cube
-with its `.scad` source, and a bracket), named by `fixtures/calls.json`. After
+with its `.scad` source, and a bracket in a folder), named by `fixtures/calls.json`. After
 a deliberate change to what the list shows, `dream app test 3d-model-viewer --update`
 records the screens again: read what it wrote before you commit it.
 

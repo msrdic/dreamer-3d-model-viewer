@@ -1,9 +1,9 @@
 ┌ 3D Model Viewer ─────────────────────────────────────────────────────────────┐
 │sample · 2 models                                                             │
 │┌ Models ────────────────────────────────────────────────────────────────────┐│
-││cube.stl  1.4 KB                                                            ││
-││parts/bracket.stl  2.8 KB                                                   ││
-││                                                                            ││
+││▾ parts/  1 model                                                           ││
+││    bracket.stl  2.8 KB                                                     ││
+││  cube.stl  1.4 KB                                                          ││
 ││                                                                            ││
 │└────────────────────────────────────────────────────────────────────────────┘│
 │[web: http://127.0.0.1:47630/?path=%40app%2Ffixtures%2Fsample%2Fcube.stl&sourc│
@@ -21,6 +21,6 @@
 │                                                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
-↑↓ Choose · r Rescan
+↑↓ Choose · ←→ Folders · r Rescan
 --- focus: models
---- models: row md06525b3800c selected
+--- models: row de4d19aacf21a selected
