@@ -3,7 +3,7 @@
 A Dreamer process app (docs/app-protocol.md in Dreamer). It follows the pane
 you work in (the active pane of the session's active window), finds the
 .stl, .3mf and .obj files of that pane's project, and lists them in a native
-table. The selected model is drawn by web/index.html, which this program
+list, as an outline of their folders. The selected model is drawn by web/index.html, which this program
 serves on the loopback address with the model files. Python's standard
 library only.
 """
@@ -169,7 +169,9 @@ state = {
     "root": None,  # the project's folder
     "sample": False,  # the project is this package's sample (tests, previews)
     "models": [],
-    "selected": None,  # a model's rel path: survives rescans
+    "selected": None,  # the model shown, by rel path: survives rescans
+    "cursor": None,  # the row chosen in the list: a model's rel path, or a folder's ending in /
+    "open": set(),  # the folders shown open, each ending in /
     "note": None,  # what went wrong, in words to act on
     "scanned_at": 0.0,
     "server": None,  # why the page cannot be served, or None
@@ -229,12 +231,13 @@ def refresh():
         note = "Your home folder is not a project. Click a pane in a project's folder."
         with state_lock:
             changed = state["root"] is not None or state["note"] != note
-            state.update(root=None, models=[], selected=None, note=note, scanned_at=time.time())
+            state.update(root=None, models=[], selected=None, cursor=None, open=set(), note=note,
+                         scanned_at=time.time())
         return bool(changed)
     if not root:
         with state_lock:
             changed = state["root"] is not None or state["note"]
-            state.update(root=None, models=[], selected=None, note=None)
+            state.update(root=None, models=[], selected=None, cursor=None, open=set(), note=None)
         return bool(changed)
     models = scan(root, in_git)
     with state_lock:
@@ -255,30 +258,124 @@ def refresh():
             if fresh:
                 selected = max(fresh, key=lambda m: m["mtime"])["rel"]
         changed = moved or old != new or selected != state["selected"] or state["note"]
+        if moved:
+            state["open"], state["cursor"] = set(), None
+        if selected and selected != state["selected"]:
+            # A model chosen for you: open its folders, and choose its row.
+            state["open"] |= folders_of(selected)
+            state["cursor"] = selected
         state.update(root=root, models=models, selected=selected, note=None, sample=sample,
                      scanned_at=time.time())
     return bool(changed)
 
 
-def move(step=None, index=None):
+def folders_of(rel):
+    """The folders a model is in, each ending in /: a/, a/b/, ..."""
+    parts = rel.split("/")[:-1]
+    return {"/".join(parts[:i + 1]) + "/" for i in range(len(parts))}
+
+
+def outline(models, opened):
+    """The rows of the list: the folders, each with what it holds below it
+    when it is open, then the models beside them. A folder that holds only
+    one folder is shown with it in one row (a/b/c/), as in an editor."""
+    top = {"dirs": {}, "models": [], "count": 0}
+    for m in models:
+        node = top
+        node["count"] += 1
+        for part in m["rel"].split("/")[:-1]:
+            node = node["dirs"].setdefault(part, {"dirs": {}, "models": [], "count": 0})
+            node["count"] += 1
+        node["models"].append(m)
+    rows = []
+
+    def add(node, prefix, depth, parent):
+        for name in sorted(node["dirs"], key=lambda n: (n.lower(), n)):
+            child, label = node["dirs"][name], name
+            while not child["models"] and len(child["dirs"]) == 1:
+                (sub, child), = child["dirs"].items()
+                label += "/" + sub
+            path = prefix + label + "/"
+            is_open = path in opened
+            rows.append({"id": path, "dir": True, "depth": depth, "label": label, "parent": parent,
+                         "count": child["count"], "open": is_open})
+            if is_open:
+                add(child, path, depth + 1, path)
+        for m in sorted(node["models"], key=lambda m: (m["rel"].lower(), m["rel"])):
+            rows.append({"id": m["rel"], "dir": False, "depth": depth, "label": m["rel"].rsplit("/", 1)[-1],
+                         "parent": parent, "model": m})
+
+    add(top, "", 0, None)
+    return rows
+
+
+def cursor_at(rows, cursor, selected):
+    """The index of the chosen row. A row no longer shown (its folder was
+    closed, or it is gone) gives way to the nearest open folder holding it."""
+    ids = [r["id"] for r in rows]
+    for want in (cursor, selected):
+        if want in ids:
+            return ids.index(want)
+        if want:
+            holders = [i for i, r in enumerate(rows) if r["dir"] and want.startswith(r["id"])]
+            if holders:
+                return max(holders, key=lambda i: len(rows[i]["id"]))
+    return 0 if rows else None
+
+
+def rows_now():
+    """The rows, and the chosen one's index; called with state_lock held."""
+    rows = outline(state["models"], state["open"])
+    return rows, cursor_at(rows, state["cursor"], state["selected"])
+
+
+def choose(rows, at):
+    """Choose a row; a model's row also shows that model."""
+    row = rows[max(0, min(len(rows) - 1, at))]
+    state["cursor"] = row["id"]
+    if not row["dir"]:
+        state["selected"] = row["id"]
+    return row
+
+
+def act(key=None, index=None):
+    """A key or a click in the list. Up and Down choose, Right and Left open
+    and close folders (Left on a model goes to its folder), Enter and Space
+    open or close the folder chosen, a click on a folder opens or closes it.
+    Returns whether anything shown changed."""
     with state_lock:
-        models = state["models"]
-        if not models:
+        rows, at = rows_now()
+        if not rows:
             return False
-        rels = [m["rel"] for m in models]
-        at = rels.index(state["selected"]) if state["selected"] in rels else 0
+        before = (state["cursor"], state["selected"], frozenset(state["open"]))
+        row = rows[at]
+        steps = {"Up": -1, "Down": 1, "PageUp": -10, "PageDown": 10}
         if index is not None:
-            at = index
-        elif step == "home":
-            at = 0
-        elif step == "end":
-            at = len(rels) - 1
-        else:
-            at += step
-        at = max(0, min(len(rels) - 1, at))
-        changed = rels[at] != state["selected"]
-        state["selected"] = rels[at]
-        return changed
+            row = choose(rows, index)
+            if row["dir"]:
+                state["open"] ^= {row["id"]}
+        elif key in steps:
+            choose(rows, at + steps[key])
+        elif key == "Home":
+            choose(rows, 0)
+        elif key == "End":
+            choose(rows, len(rows) - 1)
+        elif key in ("Enter", " ", "Space") and row["dir"]:
+            state["cursor"] = row["id"]
+            state["open"] ^= {row["id"]}
+        elif key == "Right" and row["dir"]:
+            state["cursor"] = row["id"]
+            if not row["open"]:
+                state["open"].add(row["id"])
+            elif at + 1 < len(rows) and rows[at + 1]["parent"] == row["id"]:
+                choose(rows, at + 1)
+        elif key == "Left":
+            if row["dir"] and row["open"]:
+                state["cursor"] = row["id"]
+                state["open"].discard(row["id"])
+            elif row["parent"]:
+                state["cursor"] = row["parent"]
+        return (state["cursor"], state["selected"], frozenset(state["open"])) != before
 
 
 # ---- Dark or light: as Dreamer's window, not the system ------------------------------
@@ -331,11 +428,23 @@ def tree():
     children = [{"key": "where", "type": "text", "text": headline}]
     if models:
         sel = next((m for m in models if m["rel"] == s["selected"]), None)
-        # One column: in a narrow side pane the path gets the whole width.
-        rows = [{"key": key_of(m["rel"]), "type": "item",
-                 "cells": ["%s  %s" % (middle(m["rel"]), human_size(m["size"]))]} for m in models]
+        with state_lock:
+            outlined, at = rows_now()
+        # One column: in a narrow side pane the name gets the whole width.
+        # A folder: its disclosure sign, name and the models in it; what
+        # it holds is indented below it.
+        rows = []
+        for r in outlined:
+            indent = "  " * r["depth"]
+            if r["dir"]:
+                text = "%s%s %s/  %d model%s" % (indent, "▾" if r["open"] else "▸", middle(r["label"]),
+                                                 r["count"], "" if r["count"] == 1 else "s")
+            else:
+                text = "%s  %s  %s" % (indent, middle(r["label"]), human_size(r["model"]["size"]))
+            rows.append({"key": "d" + key_of(r["id"])[1:] if r["dir"] else key_of(r["id"]),
+                         "type": "item", "cells": [text]})
         table = {"key": "models", "type": "list", "title": "Models",
-                 "selected": key_of(sel["rel"]) if sel else None, "children": rows}
+                 "selected": rows[at]["key"] if at is not None else None, "children": rows}
         if sel and not s["server"]:
             # v makes the page load again when the file changes; a test's
             # screens stay the same without it.
@@ -350,7 +459,7 @@ def tree():
                              "children": [table, view]})
         else:
             children.append(table)
-    status = "↑↓ Choose · r Rescan" if models else "r Rescan"
+    status = "↑↓ Choose · ←→ Folders · r Rescan" if models else "r Rescan"
     return {"title": "3D Model Viewer", "status": status, "focus": "models" if models else None,
             "root": {"key": "main", "type": "column", "children": children}}
 
@@ -553,10 +662,11 @@ def main():
         elif t == "event":
             e = m.get("event") or {}
             k, changed = e.get("key"), False
-            if e.get("kind") == "key" and k in ("Up", "Down", "Home", "End", "PageUp", "PageDown"):
-                changed = move({"Up": -1, "Down": 1, "PageUp": -10, "PageDown": 10}.get(k, k.lower()))
+            if e.get("kind") == "key" and k in ("Up", "Down", "Home", "End", "PageUp", "PageDown",
+                                                 "Left", "Right", "Enter", " ", "Space"):
+                changed = act(key=k)
             elif e.get("kind") == "select" and e.get("node", "models") == "models":
-                changed = move(index=e.get("index", 0))
+                changed = act(index=e.get("index", 0))
             elif e.get("kind") == "key" and k == "r":
                 changed = refresh()
             if changed:

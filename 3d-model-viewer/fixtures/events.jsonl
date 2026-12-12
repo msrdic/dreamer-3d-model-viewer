@@ -1,5 +1,12 @@
-# The sample project has cube.stl and parts/bracket.stl; the first is chosen.
-# Down chooses the bracket, Up the cube again, a click the bracket.
-{"kind":"key","key":"Down"}
+# The sample project has cube.stl and parts/bracket.stl; the cube is chosen,
+# below the folder parts/, which is closed.
+# Up chooses the folder, Right opens it, Down chooses the bracket in it,
+# Left goes back to the folder, Left closes it, a click opens it, a click
+# chooses the cube.
 {"kind":"key","key":"Up"}
-{"kind":"select","node":"models","index":1}
+{"kind":"key","key":"Right"}
+{"kind":"key","key":"Down"}
+{"kind":"key","key":"Left"}
+{"kind":"key","key":"Left"}
+{"kind":"select","node":"models","index":0}
+{"kind":"select","node":"models","index":2}
