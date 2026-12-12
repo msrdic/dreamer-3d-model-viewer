@@ -9,7 +9,7 @@ in 3D. The package is `3d-model-viewer/`; its id is `msrdic.3d-model-viewer`.
 <img src="docs/3d-model-viewer.png" width="300" align="right" alt="The 3D Model Viewer side pane: a list of a project's STL files, and the chosen one, a board stand, in 3D with its size in mm, its triangle count and its OpenSCAD source">
 
 A side pane for projects where an agent makes 3D models. It follows the pane
-you work in (the active pane of the session's active window), finds the
+you work in, in its own window (the window's active pane), finds the
 `.stl`, `.3mf` and `.obj` files of that pane's project, and shows the one you
 choose in 3D: drag to turn, scroll to zoom, right-drag to move, **F** to fit,
 **W** for wireframe. A model that is written again (Claude exporting a new
@@ -20,8 +20,14 @@ an OpenSCAD source beside it (`stand.scad` for `stand.stl`) says so.
   ignore rules apply. Outside git, the folder itself, nearest files first,
   at most 5 folders deep. Never your home folder, nor one above it: there the
   viewer says it is not a project.
-- **While you use the viewer** (click it, turn a model), it keeps the project
-  it shows; it follows the next pane you click.
+- **One viewer a window**: each viewer follows only the window it is in, so a
+  viewer in another window keeps its own project while you work here.
+- **While you use the viewer** (click it, turn a model) or a pinned app such
+  as a sidebar, it keeps the pane it followed; it follows the next pane you
+  click in its window.
+- **The folder** of a pane is the one its program reports to Dreamer; when
+  there is none (Claude Code reports none, and Dreamer forgets folders when
+  it restarts), the viewer asks the system for the folder of the pane's process.
 - **Folders**: the list is an outline of the project's folders, each with
   the number of models in it. Right or a click opens a folder, Left closes
   it (on a model, Left goes to its folder), Enter or Space opens or closes
@@ -54,8 +60,8 @@ dream app launch msrdic.3d-model-viewer --beside $TMUX_PANE
 ```
 
 It takes half the pane: drag the divider to make it a narrow side pane. Or in
-a tab of its own: `dream app launch msrdic.3d-model-viewer`; it then
-follows the pane you worked in last. `dream app list` lists the apps
+a tab of its own: `dream app launch msrdic.3d-model-viewer`; alone in its window, it
+starts from the pane you worked in last. `dream app list` lists the apps
 installed. Close it with Ctrl-C in its list, or "Kill pane (ends its
 program)…" in the palette.
 
