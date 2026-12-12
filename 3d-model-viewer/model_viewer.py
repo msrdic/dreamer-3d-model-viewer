@@ -131,18 +131,78 @@ def path_of(cwd_url):
     return urllib.parse.unquote(urllib.parse.urlparse(cwd_url).path) if cwd_url else ""
 
 
+def folder_of_process(pid, cache={}):
+    """The folder a process works in, from the system: for a pane whose
+    program never said where it is (Claude Code), which Dreamer then does
+    not know after it restarts. A file:// URL, like terminal.list's."""
+    if not pid:
+        return None
+    hit = cache.get(pid)
+    if hit and time.time() - hit[1] < 5:
+        return hit[0]
+    folder = None
+    try:
+        folder = os.readlink("/proc/%d/cwd" % pid)  # Linux
+    except OSError:
+        try:
+            r = subprocess.run(["lsof", "-a", "-d", "cwd", "-p", str(pid), "-Fn"],
+                               capture_output=True, timeout=3)
+            folder = next((l[1:] for l in r.stdout.decode("utf-8", "replace").splitlines()
+                           if l.startswith("n")), None)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    url = "file://" + urllib.parse.quote(folder) if folder else None
+    cache[pid] = (url, time.time())
+    return url
+
+
 KEEP = "keep"  # the pane you work in is an app (this one, clicked): keep the project
 
 
+followed = {"pane": None}  # the pane last followed in this viewer's window
+
+
 def working_pane(have_project):
-    """The pane you work in: the active pane of the session's active window.
-    When that pane is an app (this one, after a click in it), KEEP: the
-    project shown stays. Only with no project yet, the pane that wrote last
-    (this app opened in a window of its own)."""
+    """The pane you work in, in the window this viewer is in: its active
+    pane, unless that is an app (this viewer, or a pinned sidebar you
+    clicked); then the pane followed before, if it is still there, else
+    the window's other pane that wrote last. With none, KEEP: the project
+    shown stays.
+
+    Each viewer follows its own window only, so one in another window does
+    not change when you work here, and coming back to it finds its own
+    project. A viewer alone in its window with no project yet, or not in
+    a window (tests, previews), follows the session's active window."""
     topo = call("tmux.topology")
     terms = {t["pane"]: t for t in call("terminal.list").get("terminals") or []}
+    panes = topo.get("panes") or []
     windows = {w["id"]: w for w in topo.get("windows") or []}
-    usable = lambda t: t and t.get("command") != "dreamer-termapp" and t.get("cwd") and not t.get("dead")
+    pid_of = {p.get("id"): p.get("pid") for p in panes}
+
+    def usable(t):
+        if not t or t.get("command") == "dreamer-termapp" or t.get("dead"):
+            return False
+        if not t.get("cwd"):
+            t["cwd"] = folder_of_process(pid_of.get(t.get("pane")))
+        return bool(t["cwd"])
+    me = next((p for p in panes if p.get("pid") == os.getppid()), None)
+    if me is not None:
+        mine = [p["id"] for p in panes if p.get("window") == me.get("window") and p["id"] != me["id"]]
+        w = windows.get(me.get("window")) or {}
+        active = w.get("active_pane")
+        if active in mine and usable(terms.get(active)):
+            followed["pane"] = active
+            return terms[active]
+        if followed["pane"] in mine and usable(terms.get(followed["pane"])):
+            return terms[followed["pane"]]
+        others = [terms[p] for p in mine if usable(terms.get(p))]
+        if others:
+            t = min(others, key=lambda t: t.get("quiet_ms") or 0)
+            followed["pane"] = t["pane"]
+            return t
+        if have_project:
+            return KEEP
+        # A window of its own, and no project yet: look in the others.
     for s in topo.get("sessions") or []:
         if s.get("holding"):
             continue
