@@ -57,6 +57,18 @@ dark.addEventListener("change", colors);
 
 let painted = "";
 
+// The terminal's text size, followed: Dreamer's font (JetBrains Mono) is 0.6
+// of its size wide, and this pane is `columns` characters wide, so the page's
+// width says the size Cmd-= and Cmd-- have set. The name, facts and buttons
+// are scaled to it; the model is not.
+let columns = null;
+function fit() {
+  if (!columns || !innerWidth) return;
+  const zoom = Math.min(4, Math.max(0.5, innerWidth / columns / 0.6 / 12)).toFixed(3);
+  for (const id of ["info", "message", "tools"]) $(id).style.zoom = zoom;
+}
+addEventListener("resize", fit);
+
 /** The page's colours from Dreamer's theme (dreamer_theme.py's palette). */
 function paint(t) {
   const root = document.documentElement.style;
@@ -75,10 +87,14 @@ function paint(t) {
 
 async function followScheme() {
   try {
-    const r = await fetch("/scheme", { cache: "no-store" });
+    const r = await fetch("/scheme?pane=" + encodeURIComponent(params.get("pane") || ""), { cache: "no-store" });
     const s = r.ok ? await r.json() : null;
     const want = s && (s.scheme === "dark" || s.scheme === "light") ? s.scheme : "";
-    const key = JSON.stringify(s);
+    if (s && s.columns !== columns) {
+      columns = s.columns;
+      fit();
+    }
+    const key = JSON.stringify(s && { ...s, columns: 0 });
     if (key !== painted) {
       painted = key;
       if (want) document.documentElement.dataset.scheme = want;
