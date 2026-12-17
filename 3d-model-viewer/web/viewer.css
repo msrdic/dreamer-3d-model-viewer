@@ -1,6 +1,6 @@
-/* Dark or light as Dreamer's window: model_viewer.py tells the page
-   (data-scheme on <html>); without that, the system's setting. No theme of
-   its own (Dreamer's app-design.md). */
+/* Dreamer's theme in force: model_viewer.py tells the page its colours
+   (dreamer_theme.py), and viewer.js sets these from them. Until then, and
+   when the theme cannot be read, these: dark or light as the system. */
 :root {
   --bg: #f6f6f4;
   --fg: #1d1d1f;
