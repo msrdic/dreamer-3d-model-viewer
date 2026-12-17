@@ -12,13 +12,16 @@ import hashlib
 import http.server
 import json
 import os
-import shutil
 import subprocess
 import sys
 import threading
 import time
 import urllib.parse
 import urllib.request
+
+sys.dont_write_bytecode = True  # no cache files in the installed package
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dreamer_theme  # noqa: E402
 
 APP_ID = "msrdic.3d-model-viewer"
 PORT = 47630
@@ -438,33 +441,14 @@ def act(key=None, index=None):
         return (state["cursor"], state["selected"], frozenset(state["open"])) != before
 
 
-# ---- Dark or light: as Dreamer's window, not the system ------------------------------
-
-def dreamer_scheme():
-    """Whether Dreamer's theme in force is dark or light, from `dream themes`
-    (the line marked `*`). Dreamer draws its window from the terminal theme,
-    which can be dark while the system is light; a page is told the system's.
-    None when it cannot be told: the page then follows the system."""
-    dream = shutil.which("dream") or os.path.expanduser("~/.local/bin/dream")
-    try:
-        out = subprocess.run([dream, "themes"], capture_output=True, text=True, timeout=5).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    for line in out.splitlines():
-        parts = line.split()
-        if len(parts) >= 3 and parts[0] == "*" and parts[2] in ("dark", "light"):
-            return {"theme": parts[1], "scheme": parts[2]}
-    return None
-
-
-scheme = {"value": None, "at": 0.0}
-
+# ---- Dreamer's theme: its colours, as Dreamer's window ---------------------------------
 
 def current_scheme():
-    # Asked again at most every 10 s: a theme changes rarely.
-    if time.time() - scheme["at"] > 10:
-        scheme["value"], scheme["at"] = dreamer_scheme(), time.time()
-    return scheme["value"]
+    """Dreamer's theme in force, as dreamer_theme.palette gives it ("scheme" is
+    dark or light, and its colours): Dreamer draws its window from the terminal
+    theme, which can be dark while the system is light. None when it cannot be
+    told: the page then follows the system."""
+    return dreamer_theme.current()
 
 
 # ---- The view -----------------------------------------------------------------------

@@ -39,8 +39,8 @@ let model = null;
 let grid = null;
 let size = new THREE.Vector3();
 
-// Dark or light as Dreamer's window (model_viewer.py asks `dream themes`),
-// else as the system.
+// Dark or light as Dreamer's window (model_viewer.py reads its theme), else
+// as the system; the colours themselves from the theme, once it is read.
 const isDark = () => {
   const s = document.documentElement.dataset.scheme;
   return s ? s === "dark" : dark.matches;
@@ -49,19 +49,41 @@ const isDark = () => {
 function colors() {
   const bg = getComputedStyle(document.body).getPropertyValue("--bg").trim();
   scene.background = new THREE.Color(bg);
-  material.color.set(isDark() ? 0x7aa2f7 : 0x3b6fd8);
+  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  material.color.set(accent || (isDark() ? 0x7aa2f7 : 0x3b6fd8));
   if (grid) grid.material.opacity = isDark() ? 0.25 : 0.35;
 }
 dark.addEventListener("change", colors);
+
+let painted = "";
+
+/** The page's colours from Dreamer's theme (dreamer_theme.py's palette). */
+function paint(t) {
+  const root = document.documentElement.style;
+  if (!t || !t.bg) {
+    for (const v of ["--bg", "--fg", "--muted", "--panel", "--border", "--accent"]) root.removeProperty(v);
+    return;
+  }
+  const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(", ");
+  root.setProperty("--bg", t.bg);
+  root.setProperty("--fg", t.fg);
+  root.setProperty("--muted", t.dim);
+  root.setProperty("--panel", `rgba(${rgb(t.surface)}, 0.82)`);
+  root.setProperty("--border", t.line);
+  root.setProperty("--accent", t.accent);
+}
 
 async function followScheme() {
   try {
     const r = await fetch("/scheme", { cache: "no-store" });
     const s = r.ok ? await r.json() : null;
     const want = s && (s.scheme === "dark" || s.scheme === "light") ? s.scheme : "";
-    if ((document.documentElement.dataset.scheme || "") !== want) {
+    const key = JSON.stringify(s);
+    if (key !== painted) {
+      painted = key;
       if (want) document.documentElement.dataset.scheme = want;
       else delete document.documentElement.dataset.scheme;
+      paint(s);
       colors();
     }
   } catch {

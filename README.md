@@ -37,9 +37,11 @@ an OpenSCAD source beside it (`stand.scad` for `stand.stl`) says so.
   looks every 2 seconds).
 - **In a terminal** (`tmux attach`, SSH) the list works; the 3D view needs the
   Dreamer window.
-- **Dark or light** as Dreamer's window, which is drawn from the terminal
-  theme (`dream themes`), not from the system: a dark theme on a light Mac
-  gives a dark view. It follows a change of theme within a few seconds.
+- **In Dreamer's theme**, the one its window is drawn from (`dream themes`),
+  not the system's: the background, text, panels and the model take the
+  theme's colours, and a change of theme shows within a few seconds.
+  `dreamer_theme.py` reads the swatch `dream themes` shows for the theme in
+  force; the same file is in the Session Sidebar and Grunt, kept the same.
 
 ### Install
 
