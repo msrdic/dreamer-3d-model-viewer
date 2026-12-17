@@ -57,18 +57,29 @@ dark.addEventListener("change", colors);
 
 let painted = "";
 
-// The terminal's text size, followed: Dreamer's font (JetBrains Mono) is 0.6
-// of its size wide, and this pane is `columns` characters wide, so the page's
-// width says the size Cmd-= and Cmd-- have set. The name, facts and buttons
-// are scaled to it; the model is not.
-let columns = null;
-function fitText() {
-  if (!columns || !innerWidth) return;
+// The terminal's text size, followed: Dreamer's font (Hasklig, JetBrains Mono)
+// is 0.6 of its size wide, and this pane is `columns` characters wide, so the
+// page's width says the size Cmd-= and Cmd-- have set. The name, facts and
+// buttons are scaled to it; the model is not. Only a width and a column count
+// measured together say the size: right after a resize the columns heard
+// before are stale, so a resize asks again, and nothing changes until then.
+let resizedAt = 0;
+function fitText(columns, width, at) {
+  if (!columns || !width || width !== innerWidth) return;
+  if (!(at > resizedAt)) {  // read before the resize: ask again soon
+    setTimeout(followScheme, 700);
+    return;
+  }
   // The page is drawn inside the app's frame: one column of it on each side.
-  const zoom = Math.min(4, Math.max(0.5, innerWidth / Math.max(1, columns - 2) / 0.6 / 12)).toFixed(3);
+  const zoom = Math.min(4, Math.max(0.5, width / Math.max(1, columns - 2) / 0.6 / 12)).toFixed(3);
   for (const id of ["info", "message", "tools"]) $(id).style.zoom = zoom;
 }
-addEventListener("resize", fitText);
+let resized = null;
+addEventListener("resize", () => {
+  resizedAt = Date.now();
+  clearTimeout(resized);
+  resized = setTimeout(followScheme, 700);
+});
 
 /** The page's colours from Dreamer's theme (dreamer_theme.py's palette). */
 function paint(t) {
@@ -88,14 +99,12 @@ function paint(t) {
 
 async function followScheme() {
   try {
+    const width = innerWidth;
     const r = await fetch("/scheme?pane=" + encodeURIComponent(params.get("pane") || ""), { cache: "no-store" });
     const s = r.ok ? await r.json() : null;
     const want = s && (s.scheme === "dark" || s.scheme === "light") ? s.scheme : "";
-    if (s && s.columns !== columns) {
-      columns = s.columns;
-      fitText();
-    }
-    const key = JSON.stringify(s && { ...s, columns: 0 });
+    if (s) fitText(s.columns, width, s.columns_at);
+    const key = JSON.stringify(s && { ...s, columns: 0, columns_at: 0 });
     if (key !== painted) {
       painted = key;
       if (want) document.documentElement.dataset.scheme = want;

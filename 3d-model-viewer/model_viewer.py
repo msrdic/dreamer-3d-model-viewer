@@ -191,6 +191,7 @@ def working_pane(have_project):
     me = next((p for p in panes if p.get("pid") == os.getppid()), None)
     own["pane"] = me["id"] if me else None
     own["widths"] = {p["id"]: p.get("width") for p in panes if p.get("id") is not None}
+    own["at"] = time.time()
     if me is not None:
         mine = [p["id"] for p in panes if p.get("window") == me.get("window") and p["id"] != me["id"]]
         w = windows.get(me.get("window")) or {}
@@ -447,7 +448,7 @@ def act(key=None, index=None):
 
 # This viewer's pane, and how many characters wide each pane is. One viewer
 # serves the page for all of them, so the page names its pane (?pane=).
-own = {"pane": None, "widths": {}}
+own = {"pane": None, "widths": {}, "at": 0.0}
 
 
 def current_scheme():
@@ -613,7 +614,8 @@ class Page(http.server.BaseHTTPRequestHandler):
                 pane = int(urllib.parse.parse_qs(url.query).get("pane", [""])[0])
             except ValueError:
                 pane = None
-            answer = dict(current_scheme() or {}, columns=own["widths"].get(pane))
+            answer = dict(current_scheme() or {}, columns=own["widths"].get(pane),
+                          columns_at=int(own["at"] * 1000))
             return self.reply(200, json.dumps(answer).encode(), "application/json")
         if url.path == "/model":
             return self.model(urllib.parse.parse_qs(url.query).get("path", [""])[0])
