@@ -62,12 +62,13 @@ let painted = "";
 // width says the size Cmd-= and Cmd-- have set. The name, facts and buttons
 // are scaled to it; the model is not.
 let columns = null;
-function fit() {
+function fitText() {
   if (!columns || !innerWidth) return;
-  const zoom = Math.min(4, Math.max(0.5, innerWidth / columns / 0.6 / 12)).toFixed(3);
+  // The page is drawn inside the app's frame: one column of it on each side.
+  const zoom = Math.min(4, Math.max(0.5, innerWidth / Math.max(1, columns - 2) / 0.6 / 12)).toFixed(3);
   for (const id of ["info", "message", "tools"]) $(id).style.zoom = zoom;
 }
-addEventListener("resize", fit);
+addEventListener("resize", fitText);
 
 /** The page's colours from Dreamer's theme (dreamer_theme.py's palette). */
 function paint(t) {
@@ -92,7 +93,7 @@ async function followScheme() {
     const want = s && (s.scheme === "dark" || s.scheme === "light") ? s.scheme : "";
     if (s && s.columns !== columns) {
       columns = s.columns;
-      fit();
+      fitText();
     }
     const key = JSON.stringify(s && { ...s, columns: 0 });
     if (key !== painted) {

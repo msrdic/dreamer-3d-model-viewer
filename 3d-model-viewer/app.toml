@@ -3,7 +3,7 @@
 # the window it is in: open it beside that pane (see the README).
 schema_version = 2
 id = "msrdic.3d-model-viewer"
-version = "0.1.12"
+version = "0.1.14"
 title = "3D Model Viewer"
 # tmux.topology and terminal.list: which pane you work in, and its folder.
 capabilities = ["process", "tmux.topology", "terminal.list"]
