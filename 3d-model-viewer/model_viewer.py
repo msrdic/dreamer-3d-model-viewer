@@ -189,6 +189,8 @@ def working_pane(have_project):
             t["cwd"] = folder_of_process(pid_of.get(t.get("pane")))
         return bool(t["cwd"])
     me = next((p for p in panes if p.get("pid") == os.getppid()), None)
+    own["pane"] = me["id"] if me else None
+    own["widths"] = {p["id"]: p.get("width") for p in panes if p.get("id") is not None}
     if me is not None:
         mine = [p["id"] for p in panes if p.get("window") == me.get("window") and p["id"] != me["id"]]
         w = windows.get(me.get("window")) or {}
@@ -443,6 +445,11 @@ def act(key=None, index=None):
 
 # ---- Dreamer's theme: its colours, as Dreamer's window ---------------------------------
 
+# This viewer's pane, and how many characters wide each pane is. One viewer
+# serves the page for all of them, so the page names its pane (?pane=).
+own = {"pane": None, "widths": {}}
+
+
 def current_scheme():
     """Dreamer's theme in force, as dreamer_theme.palette gives it ("scheme" is
     dark or light, and its colours): Dreamer draws its window from the terminal
@@ -497,6 +504,8 @@ def tree():
                 q["source"] = sel["source"]
             if not s["sample"]:
                 q["v"] = "%d" % sel["mtime"]
+            if own["pane"] is not None and not s["sample"]:
+                q["pane"] = own["pane"]
             q = urllib.parse.urlencode(q)
             view = {"key": "view", "type": "web", "src": "%s/?%s" % (ORIGIN, q)}
             children.append({"key": "body", "type": "split", "direction": "column", "sizes": [30, 70],
@@ -598,7 +607,14 @@ class Page(http.server.BaseHTTPRequestHandler):
         if url.path == "/health":
             return self.reply(200, json.dumps({"app": APP_ID}).encode(), "application/json")
         if url.path == "/scheme":
-            return self.reply(200, json.dumps(current_scheme()).encode(), "application/json")
+            # The theme, and the pane's width in characters: the page's width
+            # over it gives the terminal's text size (Cmd-= and Cmd--).
+            try:
+                pane = int(urllib.parse.parse_qs(url.query).get("pane", [""])[0])
+            except ValueError:
+                pane = None
+            answer = dict(current_scheme() or {}, columns=own["widths"].get(pane))
+            return self.reply(200, json.dumps(answer).encode(), "application/json")
         if url.path == "/model":
             return self.model(urllib.parse.parse_qs(url.query).get("path", [""])[0])
         rel = "index.html" if url.path in ("", "/") else url.path.lstrip("/")

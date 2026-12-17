@@ -42,6 +42,10 @@ an OpenSCAD source beside it (`stand.scad` for `stand.stl`) says so.
   theme's colours, and a change of theme shows within a few seconds.
   `dreamer_theme.py` reads the swatch `dream themes` shows for the theme in
   force; the same file is in the Session Sidebar and Grunt, kept the same.
+- **Its text follows the terminal's size**: Cmd-= and Cmd-- scale the
+  name, facts and buttons with the terminal font (the pane is a number of
+  characters wide, so the page's width says the size); the model is not
+  scaled.
 
 ### Install
 
